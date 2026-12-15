@@ -1,0 +1,357 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email_verified' in request.auth.token &&
+          'email' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'randomrana02@gmail.com'
+        )
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.authProvider in ['google', 'phone', 'linked'] &&
+             data.preferredLanguage in ['en', 'hi'] &&
+             data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
+             data.totalCreditsEarned is int && data.totalCreditsEarned >= 0 && data.totalCreditsEarned <= 10000000 &&
+             data.totalQuestionsAsked is int && data.totalQuestionsAsked >= 0 && data.totalQuestionsAsked <= 10000000 &&
+             data.adRewardsClaimedToday is int && data.adRewardsClaimedToday >= 0 && data.adRewardsClaimedToday <= 100 &&
+             data.accountActive is bool &&
+             isValidOptionalString(data, 'email', 160) &&
+             isValidOptionalString(data, 'phoneNumber', 20) &&
+             isValidOptionalString(data, 'dateOfBirth', 20) &&
+             isValidOptionalString(data, 'birthTime', 20) &&
+             isValidOptionalString(data, 'birthPlace', 120) &&
+             isValidOptionalString(data, 'zodiacSign', 32) &&
+             isValidOptionalString(data, 'lastAdRewardDate', 12) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.topic in ['career', 'marriage', 'relationships', 'education', 'money', 'kundali', 'general'] &&
+             data.language in ['en', 'hi'] &&
+             data.lastMessagePreview is string && data.lastMessagePreview.size() <= 200 &&
+             data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 50000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, userId, conversationId) {
+      return data.userId is string && data.userId == userId &&
+             data.conversationId is string && data.conversationId == conversationId &&
+             data.sender in ['user', 'rahu'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 8000 &&
+             data.creditsCharged is int && (data.creditsCharged == 0 || data.creditsCharged == 5) &&
+             isValidOptionalString(data, 'modelUsed', 64) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCreditTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.type in ['WELCOME_BONUS', 'AI_CHAT_USAGE', 'AD_REWARD', 'PURCHASE', 'ADMIN_ADJUSTMENT'] &&
+             data.amount is int && data.amount >= -100000 && data.amount <= 1000000 &&
+             data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 1000000 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+             data.status in ['COMPLETED', 'PENDING', 'FAILED', 'CANCELLED'] &&
+             isValidOptionalString(data, 'referenceId', 128) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCreditPurchase(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 64 &&
+             data.packageTitle is string && data.packageTitle.size() >= 1 && data.packageTitle.size() <= 80 &&
+             data.creditsAmount is int && data.creditsAmount >= 1 && data.creditsAmount <= 1000000 &&
+             data.amountInr is int && data.amountInr >= 1 && data.amountInr <= 1000000 &&
+             data.paymentMethod in ['GOOGLE_PLAY_BILLING', 'UPI', 'CARD', 'NETBANKING'] &&
+             data.status in ['PENDING', 'COMPLETED', 'FAILED', 'CANCELLED'] &&
+             isValidOptionalString(data, 'purchaseToken', 512) &&
+             isValidOptionalString(data, 'orderId', 128) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCreditPackage(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.credits is int && data.credits >= 1 && data.credits <= 1000000 &&
+             data.priceInr is int && data.priceInr >= 1 && data.priceInr <= 1000000 &&
+             data.playProductId is string && data.playProductId.size() >= 1 && data.playProductId.size() <= 64 &&
+             isValidOptionalString(data, 'badge', 24) &&
+             data.packageActive is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().credits == 50 &&
+                       incoming().totalCreditsEarned == 50 &&
+                       incoming().totalQuestionsAsked == 0 &&
+                       incoming().adRewardsClaimedToday == 0 &&
+                       incoming().accountActive == true &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'authProvider', 'preferredLanguage',
+                         'credits', 'totalCreditsEarned', 'totalQuestionsAsked',
+                         'adRewardsClaimedToday', 'accountActive', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'phoneNumber', 'authProvider',
+                         'preferredLanguage', 'dateOfBirth', 'birthTime', 'birthPlace',
+                         'zodiacSign', 'credits', 'totalCreditsEarned', 'totalQuestionsAsked',
+                         'adRewardsClaimedToday', 'lastAdRewardDate', 'accountActive',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (
+                           isOwner(userId) && (
+                             // Action 1: Profile / Astro details / Auth linking update (no credit tampering)
+                             (
+                               incoming().credits == existing().credits &&
+                               incoming().totalCreditsEarned == existing().totalCreditsEarned &&
+                               incoming().totalQuestionsAsked == existing().totalQuestionsAsked &&
+                               incoming().adRewardsClaimedToday == existing().adRewardsClaimedToday &&
+                               incoming().accountActive == existing().accountActive &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'displayName', 'email', 'phoneNumber', 'authProvider',
+                                 'preferredLanguage', 'dateOfBirth', 'birthTime', 'birthPlace',
+                                 'zodiacSign', 'updatedAt'
+                               ])
+                             ) ||
+                             // Action 2: Atomic AI Chat deduction (strictly -5 credits & +1 question when active and sufficient balance)
+                             (
+                               existing().accountActive == true &&
+                               existing().credits >= 5 &&
+                               incoming().credits == existing().credits - 5 &&
+                               incoming().totalQuestionsAsked == existing().totalQuestionsAsked + 1 &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'credits', 'totalQuestionsAsked', 'updatedAt'
+                               ])
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(conversationId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'topic', 'language',
+                           'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'topic', 'language',
+                           'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidConversation(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(conversationId) &&
+                         isOwner(userId) &&
+                         isValidConversation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'topic', 'language', 'lastMessagePreview', 'messageCount', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+          allow list: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+
+          allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) &&
+                           isOwner(userId) &&
+                           incoming().keys().hasAll([
+                             'userId', 'conversationId', 'sender', 'text', 'creditsCharged', 'createdAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'userId', 'conversationId', 'sender', 'text', 'creditsCharged', 'modelUsed', 'createdAt'
+                           ]) &&
+                           isValidChatMessage(incoming(), userId, conversationId);
+
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+        }
+      }
+    }
+
+    // CollectionGroup read access for Admins to inspect total conversations
+    match /{path=**}/conversations/{conversationId} {
+      allow list, get: if isAdmin();
+    }
+
+    match /credit_transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(transactionId) &&
+                       isSignedIn() &&
+                       isValidCreditTransaction(incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'type', 'amount', 'balanceAfter', 'description', 'status', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'type', 'amount', 'balanceAfter', 'description', 'referenceId', 'status', 'createdAt'
+                       ]) && (
+                         isAdmin() ||
+                         (
+                           incoming().userId == request.auth.uid && (
+                             (incoming().type == 'WELCOME_BONUS' && incoming().amount == 50 && incoming().status == 'COMPLETED') ||
+                             (incoming().type == 'AI_CHAT_USAGE' && incoming().amount == -5 && incoming().status == 'COMPLETED') ||
+                             (incoming().type == 'PURCHASE' && incoming().status in ['PENDING', 'FAILED', 'CANCELLED'])
+                           )
+                         )
+                       );
+
+      allow update, delete: if isValidId(transactionId) && isAdmin();
+    }
+
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(purchaseId) &&
+                       isSignedIn() &&
+                       isValidCreditPurchase(incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'packageId', 'packageTitle', 'creditsAmount',
+                         'amountInr', 'paymentMethod', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'packageId', 'packageTitle', 'creditsAmount',
+                         'amountInr', 'paymentMethod', 'status', 'purchaseToken', 'orderId', 'createdAt', 'updatedAt'
+                       ]) && (
+                         isAdmin() ||
+                         (incoming().userId == request.auth.uid && incoming().status in ['PENDING', 'FAILED', 'CANCELLED'])
+                       );
+
+      allow update: if isValidId(purchaseId) &&
+                       isSignedIn() &&
+                       isValidCreditPurchase(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status == 'PENDING' &&
+                           incoming().status in ['FAILED', 'CANCELLED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isValidId(purchaseId) && isAdmin();
+    }
+
+    match /credit_packages/{packageId} {
+      allow get: if isValidId(packageId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(packageId) &&
+                       isAdmin() &&
+                       isValidCreditPackage(incoming()) &&
+                       incoming().keys().hasAll([
+                         'title', 'credits', 'priceInr', 'playProductId',
+                         'packageActive', 'sortOrder', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'credits', 'priceInr', 'playProductId',
+                         'badge', 'packageActive', 'sortOrder', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isValidId(packageId) &&
+                       isAdmin() &&
+                       isValidCreditPackage(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'credits', 'priceInr', 'playProductId',
+                         'badge', 'packageActive', 'sortOrder', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(packageId) && isAdmin();
+    }
+
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'admob' && isSignedIn();
+      allow list: if isAdmin();
+
+      allow create, update: if isValidId(configId) &&
+                               configId == 'admob' &&
+                               isAdmin() &&
+                               incoming().keys().hasAll(['rewardedAdUnitId', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['rewardedAdUnitId', 'updatedAt']) &&
+                               incoming().rewardedAdUnitId is string &&
+                               incoming().rewardedAdUnitId.matches('^ca-app-pub-[0-9]+/[0-9]+$') &&
+                               incoming().updatedAt is timestamp &&
+                               incoming().updatedAt <= request.time;
+
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}

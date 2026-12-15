@@ -1,0 +1,6 @@
+{
+  "name": "Rahu AI",
+  "description": "RAHU AI ASTROLOGER — Vedic & modern AI astrology guidance in Hindi and English with credit wallet, OTP & Google sign-in, and personalized consultations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

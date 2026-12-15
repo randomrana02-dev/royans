@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered RAHU AI ASTROLOGER user profile, birth details, and credit balance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "Optional email address" },
+        "phoneNumber": { "type": "string", "description": "Optional E.164 phone number (+91...)" },
+        "authProvider": { "type": "string", "enum": ["google", "phone", "linked"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "hi"] },
+        "dateOfBirth": { "type": "string", "description": "Optional birth date string" },
+        "birthTime": { "type": "string", "description": "Optional birth time string" },
+        "birthPlace": { "type": "string", "description": "Optional birthplace string" },
+        "zodiacSign": { "type": "string", "description": "Optional Vedic Rashi or Sun sign" },
+        "credits": { "type": "integer", "description": "Current available credit balance" },
+        "totalCreditsEarned": { "type": "integer", "description": "Lifetime credits earned/purchased" },
+        "totalQuestionsAsked": { "type": "integer", "description": "Total AI questions answered" },
+        "adRewardsClaimedToday": { "type": "integer", "description": "Daily rewarded ad count" },
+        "lastAdRewardDate": { "type": "string", "description": "YYYY-MM-DD date of last rewarded ad" },
+        "accountActive": { "type": "boolean", "description": "Whether account is active" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "authProvider",
+        "preferredLanguage",
+        "credits",
+        "totalCreditsEarned",
+        "totalQuestionsAsked",
+        "adRewardsClaimedToday",
+        "accountActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Saved astrology consultation session for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "topic": { "type": "string", "enum": ["career", "marriage", "relationships", "education", "money", "kundali", "general"] },
+        "language": { "type": "string", "enum": ["en", "hi"] },
+        "lastMessagePreview": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "topic", "language", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside an astrology consultation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "sender": { "type": "string", "enum": ["user", "rahu"] },
+        "text": { "type": "string" },
+        "creditsCharged": { "type": "integer" },
+        "modelUsed": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "conversationId", "sender", "text", "creditsCharged", "createdAt"]
+    },
+    "CreditTransaction": {
+      "title": "CreditTransaction",
+      "description": "Immutable credit ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["WELCOME_BONUS", "AI_CHAT_USAGE", "AD_REWARD", "PURCHASE", "ADMIN_ADJUSTMENT"] },
+        "amount": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "description": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "status": { "type": "string", "enum": ["COMPLETED", "PENDING", "FAILED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amount", "balanceAfter", "description", "status", "createdAt"]
+    },
+    "CreditPurchase": {
+      "title": "CreditPurchase",
+      "description": "Credit package purchase order record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "packageId": { "type": "string" },
+        "packageTitle": { "type": "string" },
+        "creditsAmount": { "type": "integer" },
+        "amountInr": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["GOOGLE_PLAY_BILLING", "UPI", "CARD", "NETBANKING"] },
+        "status": { "type": "string", "enum": ["PENDING", "COMPLETED", "FAILED", "CANCELLED"] },
+        "purchaseToken": { "type": "string" },
+        "orderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "packageId", "packageTitle", "creditsAmount", "amountInr", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "CreditPackage": {
+      "title": "CreditPackage",
+      "description": "Available credit recharge package managed by administrators.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "credits": { "type": "integer" },
+        "priceInr": { "type": "integer" },
+        "playProductId": { "type": "string" },
+        "badge": { "type": "string" },
+        "packageActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "credits", "priceInr", "playProductId", "packageActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator directory entry.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles, birth details, and credit balances."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User astrology chat sessions."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages within an astrology chat session."
+    },
+    "/credit_transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CreditTransaction" },
+      "description": "User and admin-observable credit transaction ledger."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/CreditPurchase" },
+      "description": "Purchase history and verification status for credit packs."
+    },
+    "/credit_packages/{packageId}": {
+      "schema": { "$ref": "#/entities/CreditPackage" },
+      "description": "Admin-managed credit recharge packages."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized admin UIDs."
+    }
+  }
+}
