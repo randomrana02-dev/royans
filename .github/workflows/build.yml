@@ -1,0 +1,72 @@
+name: Build App
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the files
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build game and Android project
+        run: node builder/prepare.mjs
+
+      - name: Make signing key (first build only)
+        run: |
+          if [ ! -f keystore/release.jks ]; then
+            mkdir -p keystore
+            openssl rand -hex 16 > keystore/password.txt
+            PASS=$(cat keystore/password.txt)
+            keytool -genkeypair -v -keystore keystore/release.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=Game Developer, O=Games, C=US"
+            git config user.name "game-builder"
+            git config user.email "game-builder@users.noreply.github.com"
+            git add keystore/release.jks keystore/password.txt
+            git commit -m "Add app signing key (keep this repository private)"
+            git push
+            echo "NEW_KEYSTORE=1" >> $GITHUB_ENV
+          fi
+
+      - name: Build AAB and APK
+        run: |
+          export KEYSTORE_FILE="$GITHUB_WORKSPACE/keystore/release.jks"
+          export KEY_PASSWORD=$(cat "$GITHUB_WORKSPACE/keystore/password.txt")
+          cd app/android
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/out/"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/out/"
+
+      - name: Download - APK for phone
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: out/app-release.apk
+
+      - name: Download - AAB for Play Store
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-aab
+          path: out/app-release.aab
+
+      - name: Download - signing key backup (save it in Google Drive)
+        if: env.NEW_KEYSTORE == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signing-key-backup
+          path: keystore/

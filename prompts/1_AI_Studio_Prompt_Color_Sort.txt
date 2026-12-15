@@ -1,0 +1,122 @@
+Build a complete, production-quality mobile puzzle game called "Color Sort Mania": a premium color-sorting game with 4 game modes and 2 skins per mode. It must look and feel like a top-10 Play Store casual game: very professional, bold, clean, attractive, premium, smooth, and fully responsive on phones. Later it will be wrapped as an Android app (WebView) with Google AdMob ads, so follow the TECHNICAL RULES and the ADS BRIDGE CONTRACT exactly.
+
+==================================================
+1. TECHNICAL RULES (must follow)
+==================================================
+1. 100% offline. Do NOT load anything from the internet at runtime: no CDN scripts, no import-map URLs, no Tailwind CDN script, no Google Fonts, no remote images, no remote sounds, no analytics. npm packages are fine only if they are installed in package.json and bundled at build time (Vite). Plain CSS is preferred over Tailwind.
+2. Do NOT use the Gemini API or any AI or network call. The game must run with no API key and no environment variables.
+3. All graphics are drawn in code: HTML5 Canvas 2D, SVG and CSS gradients. No image files are needed. Font: system font stack (system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif) with heavy weights (800-900) for titles and buttons.
+4. Sounds are generated with the Web Audio API: pick, drop, pour, invalid move, tube complete, level win, coin, button tap. Optional soft generated music loop, OFF by default. Start audio only after the first user tap.
+5. Haptics: navigator.vibrate(10-30) on pick, drop and win when supported, with an on/off setting.
+6. Save all progress in localStorage under one key "csm_save_v1": coins, current level per mode, stars per level, unlocked skins, selected skin per mode, settings, last daily reward date. Handle missing or broken data safely (fall back to defaults).
+7. Mobile first, portrait: works from 320px wide phones to tablets. Use 100dvh, respect safe areas (env(safe-area-inset-*)), no page scroll, no zoom, no text selection, no long-press menus during play (touch-action, user-select: none, overscroll-behavior: none). Canvas must be sharp on high-DPI screens (devicePixelRatio scaling). Animations at 60fps with requestAnimationFrame.
+8. Reserve space for a bottom banner ad with the CSS variable --ad-h (default 0px). Every screen adds padding-bottom: calc(var(--ad-h) + env(safe-area-inset-bottom)) so the banner never covers tubes or buttons.
+9. Input with Pointer Events. Touch targets at least 48px.
+10. Keep it light: no heavy libraries. If you use React, the game board is one canvas (or plain DOM with CSS transforms) so it stays smooth on cheap phones.
+11. Put all easy-to-change settings in ONE file named config.ts (or config.js): GAME_NAME, PRIVACY_URL (placeholder "https://example.github.io/privacy.html"), ITEM_COLORS, difficulty table, coin prices, ad defaults.
+
+==================================================
+2. ADS BRIDGE CONTRACT (very important, do not rename anything)
+==================================================
+The Android wrapper injects window.GameBridge before the game starts. The game talks to ads and the phone ONLY through this object and never imports any ads SDK.
+
+window.GameBridge = {
+  isNative: boolean,
+  showBanner(): void,
+  hideBanner(): void,
+  showInterstitial(): Promise<void>,   // resolves when the ad is closed or failed
+  showRewarded(): Promise<boolean>,    // resolves true ONLY when the reward was earned
+  exitApp(): void,
+  config: { adsEnabled: true, interstitialEvery: 3, interstitialMinGapSec: 90, firstInterstitialLevel: 3 }
+}
+
+Rules:
+- At startup: if (!window.GameBridge) window.GameBridge = createMockBridge(). The mock is ONLY for the browser preview:
+  - showBanner(): shows a fixed 60px gray bar "Test Banner Ad" at the bottom and sets --ad-h to 60px.
+  - showInterstitial(): full-screen "Test Interstitial Ad" overlay with a close button after 2 seconds.
+  - showRewarded(): "Test Rewarded Ad" overlay with a 3 second countdown; resolves true when it finishes, false if closed early.
+  - exitApp(): does nothing.
+- Always read ad settings from window.GameBridge.config (the wrapper can change them remotely).
+- Listen for window event "gamebridge:banner" (event.detail.height in px) and set --ad-h from it.
+- Banner: call showBanner() once when the Home screen first appears and keep it visible. Never place buttons under it.
+- Interstitial: only between levels, right after the player taps NEXT on the Win screen; only if level >= firstInterstitialLevel, only every interstitialEvery wins, and at least interstitialMinGapSec seconds after the last interstitial. Never during gameplay, never on app start, never right after a rewarded ad. Wait for the promise before showing the next level.
+- Rewarded: only when the player taps a button that clearly shows a "watch ad" icon (small TV with a play triangle). Give the reward only when the promise resolves true; otherwise show a toast "Ad not ready, try again". Rewarded uses: +1 extra tube, +5 undos, hint, skip level, x2 coins on the Win screen, unlock a skin, +15 seconds in Time Rush, reveal all in Mystery mode, x3 daily reward.
+- If config.adsEnabled is false: never call any ad function, hide every "watch ad" button, and those rewards cost coins instead.
+- Android back button: the wrapper dispatches window event "gamebridge:back". Handle it: close an open dialog, else go back one screen, and on Home show an "Exit game?" dialog whose Yes calls GameBridge.exitApp().
+- Pause: on window events "gamebridge:pause" / "gamebridge:resume" and on document visibilitychange, pause and resume timers, music and animations.
+
+==================================================
+3. GAME MODES (4 modes x 2 skins)
+==================================================
+Every mode has its own endless level progression (Level 1 to 1000), its own current level, stars and selected skin. All modes are unlocked from the start.
+
+MODE 1: CLASSIC BALL SORT
+- Each tube holds 4 balls. Tap a tube: its top ball lifts above the tube with a small bounce. Tap another tube: the ball flies in an arc and drops in, allowed only if that tube is empty or its top ball has the same color and it has space. Invalid move: the tube shakes and a soft buzz plays. Tap the same tube again to put the ball back.
+- A tube with 4 balls of one color is complete: a cap closes on it with a sparkle burst.
+- Win when every tube is complete or empty.
+- Skin A "Glossy Marbles": clear glass tubes with a reflection, shiny 3D marbles with a highlight and a soft shadow, deep blue background.
+- Skin B "Candy Pop": rounded candy jars, candy balls with swirl stripes, soft pastel pink and mint background.
+
+MODE 2: WATER SORT (LIQUID POUR)
+- Glass bottles hold 4 layers of liquid. Tap a bottle, then tap another: the first bottle lifts, moves over the target, tilts and pours with a smooth liquid stream; the liquid level rises in the target and the surface wobbles. All touching top layers of the same color pour together as long as there is space. Allowed only if the target is empty or its top color is the same.
+- Skin A "Neon Lab": test tubes with glowing neon liquids and rising bubbles on a dark lab background.
+- Skin B "Fresh Juice": juice glasses with fruity colors, a wavy liquid surface and a light, fresh background.
+
+MODE 3: MYSTERY SORT
+- Same rules as Classic, but at the start only the top item of each tube is visible; every item under it shows as a dark "?" ball. A hidden item is revealed with a flip and pop when it becomes the top item.
+- Skin A "Royal Gems": cut gemstones with a different facet shape for every color, rich purple velvet background.
+- Skin B "Galaxy Orbs": glowing planet orbs with rings and glow, animated starfield background.
+
+MODE 4: TIME RUSH
+- Classic rules with a big countdown timer bar (starts around 60 seconds and grows with the number of colors). Completing tubes quickly gives +3 seconds and a combo text ("Combo x2!"). When the timer hits 0: "Time's up!" dialog with "watch ad: +15 s" and "Retry".
+- Skin A "Arcade Neon": neon-outlined tubes, glowing balls, synthwave grid background with a sunset glow.
+- Skin B "Gold Rush": gold-rimmed tubes, coin-style balls (gold edge with a colored center), warm dark background with shimmer.
+
+Skin rules: the first skin of each mode is free. The second skin unlocks for 300 coins OR one rewarded ad. A skin changes the container shape, item drawing, background and accent color, but item colors must always stay clearly different. Add a "Color-blind mode" setting that draws a small unique symbol on every item color.
+
+==================================================
+4. LEVEL GENERATION (every level must be solvable)
+==================================================
+- Tube capacity 4. Difficulty curve: Level 1 = 3 colors + 2 empty tubes, then slowly up to 12 colors + 2 empty tubes (put this table in config).
+- Seeded random generator (mulberry32) with seed = modeIndex * 100000 + level, so a level is always the same.
+- Fill the tubes randomly, then check the level with a built-in solver (depth-first search with visited-state hashing and a node limit around 150000). If it is unsolvable, or too easy (more than one tube already sorted), try the next sub-seed. Cache generated levels.
+- The same solver powers HINT: a pulsing arrow from the source tube to the target tube.
+- Undo: 5 free undos per level, more with an ad (+5) or 50 coins. Restart button. Extra tube: adds one empty tube once per level (ad or 100 coins).
+- No moves left: detect it and show "No moves left!" with Undo, Extra tube and Restart.
+- Stars: 3 stars if solved within par moves (par = solver moves x 1.3), 2 stars within x 1.8, else 1 star. Time Rush stars depend on time left.
+- Coins: +10 per win and +5 per star. Win screen offers "watch ad: x2 coins".
+
+==================================================
+5. SCREENS AND UX
+==================================================
+1. Splash (about 1.2 s): animated logo, colored balls dropping into a tube, the game name in huge bold letters.
+2. Home: big glossy title, huge PLAY button (continues the last mode), 4 large mode cards in a 2x2 grid (each card: small animated preview, mode name, current level, progress bar), coins pill top right, settings gear top left, daily reward gift button.
+3. Level map for each mode: scrollable path or grid of level bubbles with stars, the current level pulsing, and a Skins button.
+4. Skin picker: 2 big live preview cards per mode with "Selected", "Select", "Unlock 300 coins" and "watch ad: Unlock".
+5. Game screen: top bar (back, "Level 12", mode name, coins); the board centered and auto-scaled (tubes wrap into 2 rows when there are more than 6); bottom action bar: Undo (with count), Restart, Hint, +Tube. Time Rush shows the timer bar on top.
+6. Win screen: confetti burst, bouncy "LEVEL COMPLETE!" title, 1 to 3 stars animating in one by one, coins counting up, buttons NEXT (primary), "watch ad: x2 coins", Replay.
+7. Settings: sound, music, vibration, color-blind mode, reset progress (with confirm), Privacy Policy (opens PRIVACY_URL), version number.
+8. Daily reward: once per day +50 coins, with "watch ad: x3".
+9. Toasts and dialogs with smooth scale and fade.
+
+==================================================
+6. VISUAL DESIGN SYSTEM (premium, bold, clean)
+==================================================
+- Style: modern premium casual game. Big bold rounded typography, layered soft shadows, glossy highlights, smooth gradients, lots of space, zero clutter. Everything aligned and balanced.
+- Menu background: deep navy gradient #0E1330 to #1B2250 with slow floating soft light blobs.
+- Cards: white at 8% opacity, 1px white border at 13% opacity, 20-24px corner radius, soft shadow.
+- Primary button: pill shape, 56px high, gradient #FFC83D to #FF8A00, dark text, solid bottom edge (box-shadow 0 6px 0 #C25E00); pressed = moves down 4px and the edge shrinks. Secondary button: #2C3570 with white text. Accent #7C5CFF, success #2EE59D.
+- 12 high-contrast item colors: #FF3B5C red, #FF8A00 orange, #FFD60A yellow, #9BE564 lime, #22C55E green, #14B8A6 teal, #22D3EE cyan, #3B82F6 blue, #6366F1 indigo, #A855F7 purple, #F472B6 pink, #A0522D brown.
+- Motion: transitions 200-350 ms, ease-out-back for pops, idle micro animations (shine sweep on tubes, floating bubbles). No layout jumps.
+- Icons: simple inline SVG icons (undo, restart, bulb, tube with plus, gear, coin, back, TV with play triangle for ads). No emoji in the interface.
+
+==================================================
+7. QUALITY CHECKLIST (check all before you finish)
+==================================================
+- No network requests at all; index.html has no external script or link tags.
+- Levels 1 to 50 of every mode are solvable (verified by the solver).
+- Looks perfect on a 360x740 phone and on a tablet, portrait.
+- Browser preview works with the mock bridge: banner bar, interstitial after every 3rd win from level 3, rewarded overlays give rewards.
+- Back button event, pause/resume, sound, music and vibration toggles all work.
+- No console errors or warnings.
+- Add a short README.md: game name, the 4 modes and skins, where window.GameBridge is used, and how to change settings in config.
